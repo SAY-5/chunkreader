@@ -2,9 +2,34 @@ package chunkreader
 
 import (
 	"bytes"
+	"io"
 	"math/rand"
 	"testing"
 )
+
+// Regression for jackc/chunkreader#2: a negative n returned
+// io.ErrUnexpectedEOF instead of panicking with "slice bounds
+// out of range [rp:rp+n]".
+func TestChunkReaderNextRejectsNegativeLength(t *testing.T) {
+	r, err := NewConfig(bytes.NewReader([]byte("hello")), Config{MinBufLen: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() {
+		if rec := recover(); rec != nil {
+			t.Fatalf("Next(-3) panicked: %v", rec)
+		}
+	}()
+
+	buf, err := r.Next(-3)
+	if err != io.ErrUnexpectedEOF {
+		t.Fatalf("want io.ErrUnexpectedEOF, got %v", err)
+	}
+	if buf != nil {
+		t.Fatalf("want nil buf, got %v", buf)
+	}
+}
 
 func TestChunkReaderNextDoesNotReadIfAlreadyBuffered(t *testing.T) {
 	server := &bytes.Buffer{}

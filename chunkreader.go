@@ -56,6 +56,14 @@ func NewConfig(r io.Reader, config Config) (*ChunkReader, error) {
 // Next returns buf filled with the next n bytes. The caller gains ownership of buf. It is not necessary to make a copy
 // of buf. If an error occurs, buf will be nil.
 func (r *ChunkReader) Next(n int) (buf []byte, err error) {
+	// Reject invalid lengths. A negative n usually indicates the caller
+	// read a corrupt on-the-wire length field (observed on Postgres
+	// connection drops during server maintenance): the old code panicked
+	// later at `r.buf[r.rp : r.rp+n]` with "slice bounds out of range".
+	if n < 0 {
+		return nil, io.ErrUnexpectedEOF
+	}
+
 	// n bytes already in buf
 	if (r.wp - r.rp) >= n {
 		buf = r.buf[r.rp : r.rp+n]
